@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+#include <dt-bindings/gpio/gpio.h>
+
+/* Supply names, voltages, reset GPIO and current limits from Mondrian FDT. */
+&apps_rsc {
+	regulators-0 {
+		pm8350_l7: ldo7 {
+			regulator-name = "pm8350_l7";
+			regulator-min-microvolt = <2504000>;
+			regulator-max-microvolt = <2504000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		pm8350_l9: ldo9 {
+			regulator-name = "pm8350_l9";
+			regulator-min-microvolt = <1200000>;
+			regulator-max-microvolt = <1200000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+	};
+};
+
+&ufs_mem_hc {
+	phys = <&mondrian_ufs_phy>;
+	reset-gpios = <&tlmm 210 GPIO_ACTIVE_LOW>;
+	vcc-supply = <&pm8350_l7>;
+	vcc-max-microamp = <1100000>;
+	vccq-supply = <&pm8350_l9>;
+	vccq-max-microamp = <1200000>;
+	status = "okay";
+};
+
+/* SM8475 uses the v6 register layout at a different address from SM8450. */
+&soc {
+	mondrian_ufs_phy: phy@1d80000 {
+		compatible = "qcom,sm8475-qmp-ufs-phy";
+		reg = <0 0x01d80000 0 0x2000>;
+		clock-names = "ref", "ref_aux", "qref";
+		clocks = <&rpmhcc RPMH_CXO_CLK>,
+			 <&gcc GCC_UFS_PHY_PHY_AUX_CLK>,
+			 <&gcc GCC_UFS_0_CLKREF_EN>;
+		power-domains = <&gcc UFS_PHY_GDSC>;
+		resets = <&ufs_mem_hc 0>;
+		reset-names = "ufsphy";
+		#clock-cells = <1>;
+		#phy-cells = <0>;
+		vdda-phy-supply = <&pm8350_l5>;
+		vdda-pll-supply = <&pm8350c_l10>;
+		status = "okay";
+	};
+};
+
+&gcc {
+	clocks = <&rpmhcc RPMH_CXO_CLK>,
+		 <&sleep_clk>,
+		 <&pcie0_phy>,
+		 <&pcie1_phy QMP_PCIE_PIPE_CLK>,
+		 <&pcie1_phy QMP_PCIE_PHY_AUX_CLK>,
+		 <&mondrian_ufs_phy 0>,
+		 <&mondrian_ufs_phy 1>,
+		 <&mondrian_ufs_phy 2>,
+		 <&usb_1_qmpphy QMP_USB43DP_USB3_PIPE_CLK>;
+};

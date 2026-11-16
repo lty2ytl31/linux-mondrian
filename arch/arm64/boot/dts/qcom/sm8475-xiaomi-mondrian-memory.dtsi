@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+/delete-node/ &xbl_ramdump_mem;
+/delete-node/ &xbl_sc_mem;
+/delete-node/ &adsp_mem;
+/delete-node/ &rmtfs_mem;
+/delete-node/ &oem_vm_mem;
+/delete-node/ &trust_ui_vm_mem;
+
+/ {
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		/* Diagnostic console over the framebuffer left by ABL. */
+		framebuffer@b8000000 {
+			compatible = "simple-framebuffer";
+			reg = <0x0 0xb8000000 0x0 0x1194000>;
+			width = <1440>;
+			height = <3200>;
+			stride = <5760>;
+			format = "x8r8g8b8";
+			clocks = <&gcc GCC_DISP_HF_AXI_CLK>;
+		};
+	};
+};
+
+&reserved_memory {
+	xbl_ramdump_mem: memory@a6b80000 {
+		reg = <0x0 0xa6b80000 0x0 0x280000>;
+		no-map;
+	};
+
+	xbl_sc_mem: memory@a6e00000 {
+		reg = <0x0 0xa6e00000 0x0 0x40000>;
+		no-map;
+	};
+
+	adsp_mem: memory@9fd00000 {
+		reg = <0x0 0x9fd00000 0x0 0x3100000>;
+		no-map;
+	};
+
+	ramoops: ramoops@a7000000 {
+		compatible = "ramoops";
+		reg = <0x0 0xa7000000 0x0 0x400000>;
+		no-map;
+		console-size = <0x200000>;
+		pmsg-size = <0x200000>;
+	};
+
+	splash_region: splash_region {
+		label = "cont_splash_region";
+		reg = <0x0 0xb8000000 0x0 0x2b00000>;
+		no-map;
+	};
+};
