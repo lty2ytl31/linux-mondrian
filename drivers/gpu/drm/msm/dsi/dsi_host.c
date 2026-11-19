@@ -166,6 +166,8 @@ struct msm_dsi_host {
 
 	struct drm_display_mode *mode;
 	struct drm_dsc_config *dsc;
+	struct drm_dsc_config dsc_panel_rc;
+	bool dsc_has_panel_rc;
 	unsigned int dsc_slice_per_pkt;
 
 	/* connected device info */
@@ -1726,6 +1728,10 @@ static int dsi_host_attach(struct mipi_dsi_host *host,
 	msm_host->mode_flags = dsi->mode_flags;
 	if (dsi->dsc) {
 		msm_host->dsc = dsi->dsc;
+		/* Keep panel-specific RC values across repeated mode setups. */
+		msm_host->dsc_panel_rc = *dsi->dsc;
+		msm_host->dsc_has_panel_rc =
+			dsi->dsc->rc_range_params[0].range_max_qp != 0;
 		if (dsi->mode_flags & MIPI_DSI_MODE_DSC_ALL_SLICES_IN_PKT)
 			msm_host->dsc_slice_per_pkt = dsi->dsc->slice_count;
 		else
@@ -1915,6 +1921,24 @@ static int dsi_populate_dsc_params(struct msm_dsi_host *msm_host, struct drm_dsc
 	if (ret) {
 		DRM_DEV_ERROR(&msm_host->pdev->dev, "could not find DSC RC parameters\n");
 		return ret;
+	}
+
+	/*
+	 * Preserve panel-specific rate control. Based on the Diting display
+	 * port by royka1 <397414+royka1@users.noreply.github.com>.
+	 */
+	if (msm_host->dsc_has_panel_rc) {
+		const struct drm_dsc_config *rc = &msm_host->dsc_panel_rc;
+
+		memcpy(dsc->rc_range_params, rc->rc_range_params,
+		       sizeof(dsc->rc_range_params));
+		dsc->first_line_bpg_offset = rc->first_line_bpg_offset;
+		dsc->initial_offset = rc->initial_offset;
+		dsc->initial_xmit_delay = rc->initial_xmit_delay;
+		dsc->flatness_min_qp = rc->flatness_min_qp;
+		dsc->flatness_max_qp = rc->flatness_max_qp;
+		dsc->rc_quant_incr_limit0 = rc->rc_quant_incr_limit0;
+		dsc->rc_quant_incr_limit1 = rc->rc_quant_incr_limit1;
 	}
 
 	dsc->initial_scale_value = drm_dsc_initial_scale_value(dsc);

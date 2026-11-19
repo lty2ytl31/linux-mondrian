@@ -225,6 +225,17 @@ static int sc8280xp_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
 					SNDRV_PCM_HW_PARAM_CHANNELS);
 	struct snd_mask *fmt = hw_param_mask(params, SNDRV_PCM_HW_PARAM_FORMAT);
 
+	/* The Awinic speaker backend carries three 32-bit TDM channels. */
+	if (cpu_dai->id == TERTIARY_TDM_RX_0 &&
+	    of_device_is_compatible(snd_soc_rtd_to_codec(rtd, 0)->dev->of_node,
+				    "awinic,aw88261")) {
+		rate->min = rate->max = 48000;
+		channels->min = channels->max = 3;
+		snd_mask_none(fmt);
+		snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S32_LE);
+		return 0;
+	}
+
 	rate->min = rate->max = 48000;
 	snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
 	channels->min = 2;

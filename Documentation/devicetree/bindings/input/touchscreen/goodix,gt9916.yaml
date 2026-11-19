@@ -18,9 +18,13 @@ allOf:
 
 properties:
   compatible:
-    enum:
-      - goodix,gt9897
-      - goodix,gt9916
+    oneOf:
+      - enum:
+          - goodix,gt9897
+          - goodix,gt9916
+      - items:
+          - const: xiaomi,mondrian-goodix-gt9916
+          - const: goodix,gt9916
 
   reg:
     maxItems: 1

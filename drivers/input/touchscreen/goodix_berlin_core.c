@@ -60,6 +60,10 @@
 
 #define GOODIX_BERLIN_CHECKSUM_SIZE		sizeof(u16)
 
+#define GOODIX_BERLIN_CMD_SIZE			16
+#define GOODIX_BERLIN_CMD_ACK_OK		0x80
+#define GOODIX_BERLIN_CMD_ACK_BUSY		0x02
+
 struct goodix_berlin_fw_version {
 	u8 rom_pid[6];
 	u8 rom_vid[3];
@@ -173,6 +177,7 @@ struct goodix_berlin_core {
 	int irq;
 
 	/* Runtime parameters extracted from IC_INFO buffer  */
+	u32 cmd_addr;
 	u32 touch_data_addr;
 
 	const struct goodix_berlin_ic_data *ic_data;
@@ -348,6 +353,7 @@ static int goodix_berlin_parse_ic_info(struct goodix_berlin_core *cd,
 #undef ADVANCE_LE16_PARAMS
 
 	misc = (struct goodix_berlin_ic_info_misc *)&data[offset];
+	cd->cmd_addr = le32_to_cpu(misc->cmd_addr);
 	cd->touch_data_addr = le32_to_cpu(misc->touch_data_addr);
 
 	return 0;
@@ -411,6 +417,63 @@ static int goodix_berlin_get_ic_info(struct goodix_berlin_core *cd)
 	}
 
 	return 0;
+}
+
+static int goodix_berlin_send_mondrian_cmd(struct goodix_berlin_core *cd,
+					   const u8 *cmd)
+{
+	u8 ack[GOODIX_BERLIN_CMD_SIZE];
+	int error, retry, poll;
+
+	if (!cd->cmd_addr)
+		return -EINVAL;
+
+	/* The command format and acknowledgements follow the GT9916R driver. */
+	for (retry = 0; retry < 6; retry++) {
+		error = regmap_raw_write(cd->regmap, cd->cmd_addr, cmd,
+					 GOODIX_BERLIN_CMD_SIZE);
+		if (error)
+			return error;
+
+		for (poll = 0; poll < 6; poll++) {
+			usleep_range(1000, 1100);
+			error = regmap_raw_read(cd->regmap, cd->cmd_addr, ack,
+						 sizeof(ack));
+			if (error)
+				return error;
+			if (ack[1] == GOODIX_BERLIN_CMD_ACK_OK) {
+				usleep_range(2000, 2100);
+				return 0;
+			}
+			if (ack[1] != 0 && ack[1] != GOODIX_BERLIN_CMD_ACK_BUSY)
+				break;
+		}
+	}
+
+	dev_err(cd->dev, "touch mode command 0x%02x failed, ack 0x%02x\n",
+		cmd[3], ack[1]);
+	return -ETIMEDOUT;
+}
+
+static int goodix_berlin_set_mondrian_touch_mode(struct goodix_berlin_core *cd)
+{
+	/* Disable raw-frame reports, then enable coordinate reports. */
+	static const u8 raw_off[GOODIX_BERLIN_CMD_SIZE] = {
+		0, 0, 5, 0x90, 0, 0x95, 0
+	};
+	static const u8 coords_on[GOODIX_BERLIN_CMD_SIZE] = {
+		0, 0, 5, 0x91, 1, 0x97, 0
+	};
+	int error;
+
+	if (!device_is_compatible(cd->dev, "xiaomi,mondrian-goodix-gt9916"))
+		return 0;
+
+	error = goodix_berlin_send_mondrian_cmd(cd, raw_off);
+	if (error)
+		return error;
+
+	return goodix_berlin_send_mondrian_cmd(cd, coords_on);
 }
 
 static int goodix_berlin_get_remaining_contacts(struct goodix_berlin_core *cd,
@@ -511,7 +574,7 @@ static int goodix_berlin_request_handle_reset(struct goodix_berlin_core *cd)
 
 	msleep(GOODIX_BERLIN_NORMAL_RESET_DELAY_MS);
 
-	return 0;
+	return goodix_berlin_set_mondrian_touch_mode(cd);
 }
 
 static irqreturn_t goodix_berlin_irq(int irq, void *data)
@@ -667,6 +730,12 @@ static int goodix_berlin_resume(struct device *dev)
 	if (error)
 		return error;
 
+	error = goodix_berlin_set_mondrian_touch_mode(cd);
+	if (error) {
+		goodix_berlin_power_off(cd);
+		return error;
+	}
+
 	enable_irq(cd->irq);
 
 	return 0;
@@ -782,6 +851,10 @@ int goodix_berlin_probe(struct device *dev, int irq, const struct input_id *id,
 		dev_err(dev, "invalid ic info, abort");
 		return error;
 	}
+
+	error = goodix_berlin_set_mondrian_touch_mode(cd);
+	if (error)
+		return dev_err_probe(dev, error, "failed to enable touch reports\n");
 
 	error = goodix_berlin_input_dev_config(cd, id);
 	if (error) {

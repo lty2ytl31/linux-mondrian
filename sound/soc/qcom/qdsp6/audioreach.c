@@ -1487,6 +1487,7 @@ int audioreach_set_media_format(struct q6apm_graph *graph,
 		rc = audioreach_display_port_set_media_format(graph, module, cfg);
 		break;
 	case  MODULE_ID_SMECNS_V2:
+	case 0x0700100e: /* Legacy TDM sink. */
 		rc = audioreach_set_module_config(graph, module, cfg);
 		break;
 	case MODULE_ID_I2S_SOURCE:
@@ -1510,7 +1511,10 @@ int audioreach_set_media_format(struct q6apm_graph *graph,
 			rc = audioreach_sal_limiter_enable(graph, module, true);
 		break;
 	case MODULE_ID_MFC:
-		rc = audioreach_mfc_set_media_format(graph, module, cfg);
+		if (module->data)
+			rc = audioreach_set_module_config(graph, module, cfg);
+		else
+			rc = audioreach_mfc_set_media_format(graph, module, cfg);
 		break;
 	case MODULE_ID_GAPLESS:
 		rc = audioreach_gapless_set_media_format(graph, module, cfg);

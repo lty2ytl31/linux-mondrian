@@ -3,6 +3,8 @@
 #ifndef __Q6PRM_H__
 #define __Q6PRM_H__
 
+#define Q6PRM_LPASS_CLK_ID_TER_TDM_IBIT 0x204
+#define Q6PRM_LPASS_CLK_ID_TER_TDM_EBIT 0x205
 #define LPAIF_MI2S_MCLK 1
 #define LPAIF_MI2S_BCLK 2
 

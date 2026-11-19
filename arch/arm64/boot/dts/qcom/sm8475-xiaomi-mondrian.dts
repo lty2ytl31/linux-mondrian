@@ -20,6 +20,11 @@
 #include "sm8475-xiaomi-mondrian-uart.dtsi"
 #include "sm8475-xiaomi-mondrian-usb.dtsi"
 #include "sm8475-xiaomi-mondrian-ufs.dtsi"
+#include "sm8475-xiaomi-mondrian-touch.dtsi"
+#include "sm8475-xiaomi-mondrian-gpu.dtsi"
+#include "sm8475-xiaomi-mondrian-wifi.dtsi"
+#include "sm8475-xiaomi-mondrian-audio.dtsi"
+#include "sm8475-xiaomi-mondrian-keys.dtsi"
 
 / {
 	model = "Xiaomi Redmi K60";
@@ -28,6 +33,31 @@
 	qcom,msm-id = <0x213 0x10000 0x21c 0x10000 0x212 0x10000>;
 	qcom,board-id = <0x10008 0>;
 	chassis-type = "handset";
+
+	pmic-glink {
+		compatible = "qcom,sm8450-pmic-glink", "qcom,pmic-glink";
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		connector@0 {
+			compatible = "usb-c-connector";
+			reg = <0>;
+			power-role = "dual";
+			data-role = "dual";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				port@0 {
+					reg = <0>;
+					mondrian_usb_connector_hs: endpoint {
+						remote-endpoint = <&usb_1_dwc3_hs>;
+					};
+				};
+			};
+		};
+	};
 
 	/delete-node/ memory@a0000000;
 

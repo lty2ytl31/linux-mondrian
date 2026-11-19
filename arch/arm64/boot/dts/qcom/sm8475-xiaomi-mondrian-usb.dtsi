@@ -112,13 +112,16 @@
 };
 
 &usb_1 {
-	/delete-property/ usb-role-switch;
-	dr_mode = "peripheral";
+	dr_mode = "otg";
 	maximum-speed = "high-speed";
 	qcom,select-utmi-as-pipe-clk;
 	phys = <&usb_1_hsphy>;
 	phy-names = "usb2-phy";
 	status = "okay";
+};
+
+&usb_1_dwc3_hs {
+	remote-endpoint = <&mondrian_usb_connector_hs>;
 };
 
 &usb_1_hsphy {
