@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+/* Adreno 730v3 and performance levels from Mondrian firmware. */
+&gpu {
+	compatible = "qcom,adreno-730.2", "qcom,adreno";
+	status = "okay";
+};
+
+&gpu_zap_shader {
+	firmware-name = "qcom/mondrian/a730_zap.mdt";
+};
+
+&gpu_opp_table {
+	/delete-node/ opp-818000000;
+	/delete-node/ opp-791000000;
+	/delete-node/ opp-734000000;
+	/delete-node/ opp-640000000;
+	/delete-node/ opp-599000000;
+	/delete-node/ opp-545000000;
+	/delete-node/ opp-492000000;
+	/delete-node/ opp-421000000;
+	/delete-node/ opp-350000000;
+	/delete-node/ opp-317000000;
+	/delete-node/ opp-285000000;
+	/delete-node/ opp-220000000;
+
+	opp-900000000 {
+		opp-hz = /bits/ 64 <900000000>;
+		opp-level = <RPMH_REGULATOR_LEVEL_TURBO_L1>;
+		qcom,opp-acd-level = <0x882b5ffd>;
+	};
+
+	opp-862000000 {
+		opp-hz = /bits/ 64 <862000000>;
+		opp-level = <RPMH_REGULATOR_LEVEL_TURBO>;
+		qcom,opp-acd-level = <0x882b5ffd>;
+	};
+
+	opp-815000000 {
+		opp-hz = /bits/ 64 <815000000>;
+		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L1>;
+		qcom,opp-acd-level = <0x882b5ffd>;
+	};
+
+	opp-765000000 {
+		opp-hz = /bits/ 64 <765000000>;
+		opp-level = <RPMH_REGULATOR_LEVEL_NOM>;
+		qcom,opp-acd-level = <0x882c5ffd>;
+	};
+
+	opp-710000000 {
+		opp-hz = /bits/ 64 <710000000>;
+		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L2>;
+		qcom,opp-acd-level = <0x882c5ffd>;
+	};
+
+	opp-645000000 {
+		opp-hz = /bits/ 64 <645000000>;
+		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L1>;
+		qcom,opp-acd-level = <0x882d5ffd>;
+	};
+
+	opp-580000000 {
+		opp-hz = /bits/ 64 <580000000>;
+		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L0>;
+		qcom,opp-acd-level = <0x882e5ffd>;
+	};
+
+	opp-515000000 {
+		opp-hz = /bits/ 64 <515000000>;
+		opp-level = <RPMH_REGULATOR_LEVEL_SVS>;
+		qcom,opp-acd-level = <0x882e5ffd>;
+	};
+
+	opp-439000000 {
+		opp-hz = /bits/ 64 <439000000>;
+		opp-level = <RPMH_REGULATOR_LEVEL_LOW_SVS_L2>;
+		qcom,opp-acd-level = <0xc0285ffd>;
+	};
+
+	opp-364000000 {
+		opp-hz = /bits/ 64 <364000000>;
+		opp-level = <RPMH_REGULATOR_LEVEL_LOW_SVS_L1>;
+		qcom,opp-acd-level = <0xc0285ffd>;
+	};
+
+	opp-324000000 {
+		opp-hz = /bits/ 64 <324000000>;
+		opp-level = <RPMH_REGULATOR_LEVEL_LOW_SVS>;
+		qcom,opp-acd-level = <0xc02a5ffd>;
+	};
+
+	opp-285000000 {
+		opp-hz = /bits/ 64 <285000000>;
+		opp-level = <RPMH_REGULATOR_LEVEL_LOW_SVS_D1>;
+		qcom,opp-acd-level = <0xc02c5ffd>;
+	};
+
+	opp-220000000 {
+		opp-hz = /bits/ 64 <220000000>;
+		opp-level = <RPMH_REGULATOR_LEVEL_MIN_SVS>;
+		qcom,opp-acd-level = <0xc8285ffd>;
+	};
+};

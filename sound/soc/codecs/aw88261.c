@@ -9,6 +9,7 @@
 //
 
 #include <linux/cleanup.h>
+#include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
 #include <linux/firmware.h>
 #include <linux/bitops.h>
@@ -403,6 +404,12 @@ static int aw88261_dev_reg_update(struct aw88261 *aw88261,
 			reg_val |= AW88261_I2STXEN_DISABLE_VALUE;
 		}
 
+		if (reg_addr == AW88261_I2SCTRL2_REG) {
+			aw88261->tx_slotvld_mask = reg_val & ~AW88261_I2S_TX_SLOTVLD_MASK;
+			aw88261->rxl_slotvld_mask = reg_val & ~AW88261_I2S_RXL_SLOTVLD_MASK;
+			aw88261->rxr_slotvld_mask = reg_val & ~AW88261_I2S_RXR_SLOTVLD_MASK;
+		}
+
 		if (reg_addr == AW88261_SYSCTRL2_REG) {
 			read_vol = (reg_val & (~AW88261_VOL_MASK)) >>
 				AW88261_VOL_START_BIT;
@@ -790,7 +797,7 @@ static int aw88261_set_tdm_slot(struct snd_soc_dai *dai,
 {
 	struct snd_soc_component *component = dai->component;
 	struct aw88261 *aw88261 = snd_soc_component_get_drvdata(component);
-	int chan;
+	int chan = 0;
 
 	switch (slots) {
 	case 0:
@@ -855,7 +862,7 @@ static int aw88261_set_tdm_slot(struct snd_soc_dai *dai,
 		aw88261->rxl_slotvld_mask = chan << AW88261_I2S_RXL_SLOTVLD_START_BIT;
 	}
 
-	if ((rx_mask & ~BIT(chan)) != 0) {
+	if (rx_mask && (rx_mask & ~BIT(chan)) != 0) {
 		if ((chan = __ffs(rx_mask & ~BIT(chan))) > 16)
 			return -EINVAL;
 
@@ -865,7 +872,26 @@ static int aw88261_set_tdm_slot(struct snd_soc_dai *dai,
 	return 0;
 }
 
+static int aw88261_mute_stream(struct snd_soc_dai *dai, int mute, int stream)
+{
+	struct aw88261 *aw88261 = snd_soc_component_get_drvdata(dai->component);
+
+	if (stream != SNDRV_PCM_STREAM_PLAYBACK)
+		return 0;
+
+	guard(mutex)(&aw88261->lock);
+	if (mute)
+		aw88261_dev_stop(aw88261->aw_pa);
+	else
+		aw88261_start(aw88261);
+
+	return 0;
+}
+
 static const struct snd_soc_dai_ops aw88261_dai_ops = {
+	.mute_stream = aw88261_mute_stream,
+	.mute_unmute_on_trigger = true,
+	.no_capture_mute = true,
 	.set_fmt = aw88261_set_fmt,
 	.hw_params = aw88261_hw_params,
 	.set_tdm_slot = aw88261_set_tdm_slot,
@@ -878,7 +904,7 @@ static struct snd_soc_dai_driver aw88261_dai[] = {
 		.playback = {
 			.stream_name = "Speaker_Playback",
 			.channels_min = 1,
-			.channels_max = 2,
+			.channels_max = 4,
 			.rates = AW88261_RATES,
 			.formats = AW88261_FORMATS,
 		},
@@ -1039,7 +1065,7 @@ static int aw88261_playback_event(struct snd_soc_dapm_widget *w,
 	guard(mutex)(&aw88261->lock);
 	switch (event) {
 	case SND_SOC_DAPM_PRE_PMU:
-		aw88261_start(aw88261);
+		/* The TDM clock starts in the CPU DAI trigger. */
 		break;
 	case SND_SOC_DAPM_POST_PMD:
 		aw88261_dev_stop(aw88261->aw_pa);
@@ -1240,6 +1266,7 @@ static void aw88261_parse_channel_dt(struct aw88261 *aw88261)
 
 static int aw88261_init(struct aw88261 *aw88261, struct i2c_client *i2c, struct regmap *regmap)
 {
+	struct gpio_desc *reset;
 	struct aw_device *aw_dev;
 	unsigned int chip_id;
 	int ret;
@@ -1247,6 +1274,15 @@ static int aw88261_init(struct aw88261 *aw88261, struct i2c_client *i2c, struct 
 	ret = devm_regulator_get_enable(&i2c->dev, "dvdd");
 	if (ret)
 		return dev_err_probe(&i2c->dev, ret, "Failed to enable dvdd supply\n");
+
+	reset = devm_gpiod_get_optional(&i2c->dev, "reset", GPIOD_OUT_HIGH);
+	if (IS_ERR(reset))
+		return dev_err_probe(&i2c->dev, PTR_ERR(reset), "Failed to get reset GPIO\n");
+	if (reset) {
+		usleep_range(1000, 2000);
+		gpiod_set_value_cansleep(reset, 0);
+		usleep_range(1000, 2000);
+	}
 
 	/* read chip id */
 	ret = regmap_read(regmap, AW88261_ID_REG, &chip_id);

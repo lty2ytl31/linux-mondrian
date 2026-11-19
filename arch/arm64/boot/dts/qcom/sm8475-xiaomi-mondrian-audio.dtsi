@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include <dt-bindings/sound/qcom,q6dsp-lpass-ports.h>
+
+/ {
+	/* No separately controlled DVDD rail is described by the vendor tree. */
+	mondrian_amp_dvdd: regulator-amp-dvdd {
+		compatible = "regulator-fixed";
+		regulator-name = "amp-dvdd";
+	};
+};
+
+&remoteproc_adsp {
+	firmware-name = "qcom/mondrian/adsp.mdt";
+	status = "okay";
+};
+
+&qupv3_id_2 { status = "okay"; };
+
+&i2c15 {
+	status = "okay";
+	clock-frequency = <400000>;
+
+	spk_amp_top: amplifier@34 {
+		compatible = "awinic,aw88261";
+		reg = <0x34>;
+		#sound-dai-cells = <0>;
+		reset-gpios = <&tlmm 1 GPIO_ACTIVE_LOW>;
+		dvdd-supply = <&mondrian_amp_dvdd>;
+		firmware-name = "qcom/mondrian/aw882xx_acf.bin";
+		awinic,audio-channel = <0>;
+		awinic,sync-flag;
+		sound-name-prefix = "Top";
+	};
+
+	spk_amp_bottom: amplifier@35 {
+		compatible = "awinic,aw88261";
+		reg = <0x35>;
+		#sound-dai-cells = <0>;
+		reset-gpios = <&tlmm 3 GPIO_ACTIVE_LOW>;
+		dvdd-supply = <&mondrian_amp_dvdd>;
+		firmware-name = "qcom/mondrian/aw882xx_acf.bin";
+		awinic,audio-channel = <1>;
+		awinic,sync-flag;
+		sound-name-prefix = "Bottom";
+	};
+};
+
+&q6apmbedai {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	dai@38 {
+		reg = <TERTIARY_TDM_RX_0>;
+		clocks = <&q6prmcc LPASS_CLK_ID_TER_TDM_IBIT LPASS_CLK_ATTRIBUTE_COUPLE_NO>;
+		clock-names = "bclk";
+	};
+};
+
+&sound {
+	compatible = "qcom,sm8450-sndcard";
+	model = "XIAOMI-MONDRIAN";
+	pinctrl-names = "default";
+	pinctrl-0 = <&mondrian_tert_tdm>;
+
+	speaker-playback-dai-link {
+		link-name = "Speaker Playback";
+		cpu {
+			sound-dai = <&q6apmbedai TERTIARY_TDM_RX_0>;
+			dai-tdm-slot-num = <4>;
+			dai-tdm-slot-width = <32>;
+			dai-tdm-slot-rx-mask = <1 1 1 0>;
+		};
+		codec {
+			sound-dai = <&spk_amp_top>, <&spk_amp_bottom>;
+			dai-tdm-slot-num = <4>;
+			dai-tdm-slot-width = <32>;
+			dai-tdm-slot-rx-mask = <0 0 0 0>;
+		};
+		platform { sound-dai = <&q6apm>; };
+	};
+};
+
+&tlmm {
+	mondrian_tert_tdm: tert-tdm-state {
+		sck-pins {
+			pins = "gpio121";
+			function = "mi2s2_sck";
+			drive-strength = <2>;
+			bias-disable;
+		};
+		ws-pins {
+			pins = "gpio123";
+			function = "mi2s2_ws";
+			drive-strength = <2>;
+			bias-disable;
+		};
+		data-pins {
+			pins = "gpio124";
+			function = "mi2s2_data1";
+			drive-strength = <2>;
+			bias-disable;
+		};
+	};
+	/* Vendor speaker route selects low; high selects the earpiece path. */
+	spk-switch-hog {
+		gpio-hog;
+		gpios = <52 GPIO_ACTIVE_HIGH>;
+		output-low;
+		line-name = "speaker-route";
+	};
+};

@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+#include "sm8475-xiaomi-mondrian.dts"
+#include "sm8475-xiaomi-mondrian-display.dtsi"
