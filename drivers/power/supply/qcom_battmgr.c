@@ -407,7 +407,8 @@ static int qcom_battmgr_request_property(struct qcom_battmgr *battmgr, int opcod
 	return qcom_battmgr_request(battmgr, &request, sizeof(request));
 }
 
-static ssize_t mondrian_xm_read(struct device *dev, unsigned int prop, char *buf)
+static ssize_t mondrian_prop_read(struct device *dev, unsigned int opcode,
+				  unsigned int prop, char *buf)
 {
 	struct qcom_battmgr *battmgr = dev_get_drvdata(dev);
 	int ret;
@@ -417,9 +418,9 @@ static ssize_t mondrian_xm_read(struct device *dev, unsigned int prop, char *buf
 		return -EAGAIN;
 
 	mutex_lock(&battmgr->lock);
-	WRITE_ONCE(battmgr->xm_pending_opcode, BATTMGR_XIAOMI_PROPERTY_GET);
+	WRITE_ONCE(battmgr->xm_pending_opcode, opcode);
 	WRITE_ONCE(battmgr->xm_pending, prop + 1);
-	ret = qcom_battmgr_request_property(battmgr, BATTMGR_XIAOMI_PROPERTY_GET, prop, 0);
+	ret = qcom_battmgr_request_property(battmgr, opcode, prop, 0);
 	WRITE_ONCE(battmgr->xm_pending, 0);
 	value = battmgr->xm_value;
 	mutex_unlock(&battmgr->lock);
@@ -427,35 +428,78 @@ static ssize_t mondrian_xm_read(struct device *dev, unsigned int prop, char *buf
 	return ret ? ret : sysfs_emit(buf, "%u\n", value);
 }
 
-#define MONDRIAN_XM_ATTR(_name, _prop) \
-static ssize_t _name##_show(struct device *dev, struct device_attribute *attr, char *buf) \
-{ return mondrian_xm_read(dev, _prop, buf); } \
-static DEVICE_ATTR_RO(_name)
-
-MONDRIAN_XM_ATTR(real_type, 6);
-MONDRIAN_XM_ATTR(current_state, 16);
-MONDRIAN_XM_ATTR(adapter_id, 17);
-MONDRIAN_XM_ATTR(adapter_svid, 18);
-MONDRIAN_XM_ATTR(pdo2, 20);
-MONDRIAN_XM_ATTR(uvdm_state, 21);
-MONDRIAN_XM_ATTR(fastchg_mode, 38);
-MONDRIAN_XM_ATTR(power_max, 44);
-
-static int mondrian_xm_write(struct qcom_battmgr *battmgr, u32 prop, u32 value)
+static int mondrian_prop_write(struct qcom_battmgr *battmgr, unsigned int opcode,
+			       u32 prop, u32 value)
 {
 	int ret;
 
 	if (!battmgr->service_up)
 		return -EAGAIN;
 	mutex_lock(&battmgr->lock);
-	WRITE_ONCE(battmgr->xm_pending_opcode, BATTMGR_XIAOMI_PROPERTY_SET);
+	WRITE_ONCE(battmgr->xm_pending_opcode, opcode);
 	WRITE_ONCE(battmgr->xm_pending, prop + 1);
-	ret = qcom_battmgr_request_property(battmgr, BATTMGR_XIAOMI_PROPERTY_SET,
-					    prop, value);
+	ret = qcom_battmgr_request_property(battmgr, opcode, prop, value);
 	WRITE_ONCE(battmgr->xm_pending, 0);
 	mutex_unlock(&battmgr->lock);
 	return ret;
 }
+
+static ssize_t mondrian_xm_read(struct device *dev, unsigned int prop, char *buf)
+{
+	return mondrian_prop_read(dev, BATTMGR_XIAOMI_PROPERTY_GET, prop, buf);
+}
+
+#define MONDRIAN_XM_ATTR(_name, _prop) \
+static ssize_t _name##_show(struct device *dev, struct device_attribute *attr, char *buf) \
+{ return mondrian_xm_read(dev, _prop, buf); } \
+static DEVICE_ATTR_RO(_name)
+
+#define MONDRIAN_BAT_ATTR(_name, _prop) \
+static ssize_t _name##_show(struct device *dev, struct device_attribute *attr, char *buf) \
+{ return mondrian_prop_read(dev, BATTMGR_BAT_PROPERTY_GET, _prop, buf); } \
+static DEVICE_ATTR_RO(_name)
+
+MONDRIAN_XM_ATTR(connector_temp, 2);
+MONDRIAN_XM_ATTR(real_type, 6);
+MONDRIAN_XM_ATTR(current_state, 16);
+MONDRIAN_XM_ATTR(adapter_id, 17);
+MONDRIAN_XM_ATTR(adapter_svid, 18);
+MONDRIAN_XM_ATTR(pdo2, 20);
+MONDRIAN_XM_ATTR(uvdm_state, 21);
+MONDRIAN_XM_ATTR(bq2597x_chip_ok, 22);
+MONDRIAN_XM_ATTR(bq2597x_bus_current, 24);
+MONDRIAN_XM_ATTR(bq2597x_bus_voltage, 27);
+MONDRIAN_XM_ATTR(fastchg_mode, 38);
+MONDRIAN_XM_ATTR(apdo_max, 45);
+MONDRIAN_XM_ATTR(power_max, 46);
+MONDRIAN_BAT_ATTR(chg_ctrl_lim_max, BATT_CHG_CTRL_LIM_MAX);
+MONDRIAN_BAT_ATTR(constant_current, 12);
+
+static int mondrian_xm_write(struct qcom_battmgr *battmgr, u32 prop, u32 value)
+{
+	return mondrian_prop_write(battmgr, BATTMGR_XIAOMI_PROPERTY_SET, prop, value);
+}
+
+static ssize_t thermal_level_show(struct device *dev,
+				  struct device_attribute *attr, char *buf)
+{
+	return mondrian_prop_read(dev, BATTMGR_BAT_PROPERTY_GET, BATT_CHG_CTRL_LIM, buf);
+}
+
+static ssize_t thermal_level_store(struct device *dev,
+				   struct device_attribute *attr,
+				   const char *buf, size_t count)
+{
+	unsigned int level;
+	int ret;
+
+	if (kstrtouint(buf, 10, &level) || level > 15)
+		return -EINVAL;
+	ret = mondrian_prop_write(dev_get_drvdata(dev), BATTMGR_BAT_PROPERTY_SET,
+				  BATT_CHG_CTRL_LIM, level);
+	return ret ? ret : count;
+}
+static DEVICE_ATTR_RW(thermal_level);
 
 static ssize_t pd_verified_show(struct device *dev,
 				struct device_attribute *attr, char *buf)
@@ -647,6 +691,7 @@ static DEVICE_ATTR_RW(fg_verify_digest);
 static struct attribute *mondrian_xm_attrs[] = {
 	&dev_attr_fg_authentic.attr,
 	&dev_attr_fg_verify_digest.attr,
+	&dev_attr_connector_temp.attr,
 	&dev_attr_real_type.attr,
 	&dev_attr_current_state.attr,
 	&dev_attr_adapter_id.attr,
@@ -656,8 +701,15 @@ static struct attribute *mondrian_xm_attrs[] = {
 	&dev_attr_uvdm_state.attr,
 	&dev_attr_uvdm_auth.attr,
 	&dev_attr_pdo2.attr,
+	&dev_attr_bq2597x_chip_ok.attr,
+	&dev_attr_bq2597x_bus_current.attr,
+	&dev_attr_bq2597x_bus_voltage.attr,
 	&dev_attr_fastchg_mode.attr,
+	&dev_attr_apdo_max.attr,
 	&dev_attr_power_max.attr,
+	&dev_attr_thermal_level.attr,
+	&dev_attr_chg_ctrl_lim_max.attr,
+	&dev_attr_constant_current.attr,
 	NULL,
 };
 
@@ -1515,9 +1567,11 @@ static void qcom_battmgr_notification(struct qcom_battmgr *battmgr,
 		break;
 	case NOTIF_USB_PROPERTY:
 		power_supply_changed(battmgr->usb_psy);
+		power_supply_changed(battmgr->bat_psy);
 		break;
 	case NOTIF_WLS_PROPERTY:
 		power_supply_changed(battmgr->wls_psy);
+		power_supply_changed(battmgr->bat_psy);
 		break;
 	case NOTIF_XIAOMI_PROPERTY:
 		if (battmgr->variant != QCOM_BATTMGR_MONDRIAN)
@@ -1920,7 +1974,10 @@ static void qcom_battmgr_callback(const void *data, size_t len, void *priv)
 
 	if (battmgr->variant == QCOM_BATTMGR_MONDRIAN &&
 	    (opcode == BATTMGR_XIAOMI_PROPERTY_GET ||
-	     opcode == BATTMGR_XIAOMI_PROPERTY_SET)) {
+	     opcode == BATTMGR_XIAOMI_PROPERTY_SET ||
+	     (READ_ONCE(battmgr->xm_pending) &&
+	      (opcode == BATTMGR_BAT_PROPERTY_GET ||
+	       opcode == BATTMGR_BAT_PROPERTY_SET)))) {
 		const struct qcom_battmgr_message *resp = data;
 		const struct mondrian_digest_message *digest = data;
 		const struct mondrian_uvdm_message *uvdm = data;
@@ -1985,8 +2042,19 @@ static void qcom_battmgr_enable_worker(struct work_struct *work)
 	mutex_lock(&battmgr->lock);
 	ret = qcom_battmgr_request(battmgr, &req, sizeof(req));
 	mutex_unlock(&battmgr->lock);
-	if (ret)
+	if (ret) {
 		dev_err(battmgr->dev, "failed to request power notifications\n");
+		return;
+	}
+
+	if (battmgr->ac_psy)
+		power_supply_changed(battmgr->ac_psy);
+	if (battmgr->usb_psy)
+		power_supply_changed(battmgr->usb_psy);
+	if (battmgr->wls_psy)
+		power_supply_changed(battmgr->wls_psy);
+	if (battmgr->bat_psy)
+		power_supply_changed(battmgr->bat_psy);
 }
 
 static void qcom_battmgr_pdr_notify(void *priv, int state)
@@ -2012,7 +2080,7 @@ static const struct of_device_id qcom_battmgr_of_variants[] = {
 	{}
 };
 
-static char *qcom_battmgr_battery[] = { "battery" };
+static char *qcom_battmgr_battery[] = { "qcom-battmgr-bat" };
 
 static int qcom_battmgr_probe(struct auxiliary_device *adev,
 			      const struct auxiliary_device_id *id)
