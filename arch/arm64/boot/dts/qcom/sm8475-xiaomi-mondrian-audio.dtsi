@@ -7,6 +7,16 @@
 		compatible = "regulator-fixed";
 		regulator-name = "amp-dvdd";
 	};
+
+	/* External analog switch on GPIO52 routes top PA between speaker (low) and earpiece (high). */
+	spk_earpiece_mux: audio-switch {
+		compatible = "simple-audio-mux";
+		mux-gpios = <&tlmm 52 GPIO_ACTIVE_HIGH>;
+		state-labels = "Speaker", "Earpiece";
+		pinctrl-names = "default";
+		pinctrl-0 = <&mondrian_spk_switch>;
+		sound-name-prefix = "Top Route";
+	};
 };
 
 &remoteproc_adsp {
@@ -60,6 +70,16 @@
 	model = "XIAOMI-MONDRIAN";
 	pinctrl-names = "default";
 	pinctrl-0 = <&mondrian_tert_tdm>;
+	aux-devs = <&spk_earpiece_mux>;
+	widgets =
+		"Speaker", "Speaker Top",
+		"Speaker", "Speaker Bottom";
+	pin-switches = "Speaker Top", "Speaker Bottom";
+	audio-routing =
+		"Top Route IN1", "Top DAC Output",
+		"Top Route IN2", "Top DAC Output",
+		"Speaker Top", "Top Route OUT",
+		"Speaker Bottom", "Bottom DAC Output";
 
 	speaker-playback-dai-link {
 		link-name = "Speaker Playback";
@@ -100,11 +120,10 @@
 			bias-disable;
 		};
 	};
-	/* Vendor speaker route selects low; high selects the earpiece path. */
-	spk-switch-hog {
-		gpio-hog;
-		gpios = <52 GPIO_ACTIVE_HIGH>;
-		output-low;
-		line-name = "speaker-route";
+	mondrian_spk_switch: spk-switch-state {
+		pins = "gpio52";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
 	};
 };
