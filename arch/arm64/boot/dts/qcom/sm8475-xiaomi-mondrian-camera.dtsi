@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Camera subsystem and front OV16A1Q camera configuration for Xiaomi Redmi K60 (mondrian).
+ */
+
+/ {
+	vreg_cam_front_avdd: regulator-cam-front-avdd {
+		compatible = "regulator-fixed";
+		regulator-name = "cam_front_avdd_2p8";
+		regulator-min-microvolt = <2800000>;
+		regulator-max-microvolt = <2800000>;
+		gpio = <&tlmm 64 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		startup-delay-us = <100>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_front_avdd_en_default>;
+	};
+};
+
+&camcc {
+	compatible = "qcom,sm8475-camcc";
+};
+
+&i2c5 {
+	camera_pmic: regulator@28 {
+		compatible = "willsemi,wl2866d";
+		reg = <0x28>;
+		vin1-supply = <&pm8350_s12>;
+		vin2-supply = <&vreg_bob>;
+		reset-gpios = <&tlmm 44 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&wl2866d_reset_default>;
+
+		regulators {
+			wl2866d_dvdd1: dvdd1 {
+				regulator-name = "wl2866d_dvdd1";
+				regulator-min-microvolt = <1200000>;
+				regulator-max-microvolt = <1200000>;
+			};
+
+			wl2866d_dvdd2: dvdd2 {
+				regulator-name = "wl2866d_dvdd2";
+				regulator-min-microvolt = <1050000>;
+				regulator-max-microvolt = <1350000>;
+			};
+
+			wl2866d_avdd1: avdd1 {
+				regulator-name = "wl2866d_avdd1";
+				regulator-min-microvolt = <1800000>;
+				regulator-max-microvolt = <1800000>;
+			};
+
+			wl2866d_avdd2: avdd2 {
+				regulator-name = "wl2866d_avdd2";
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <2800000>;
+			};
+		};
+	};
+};
+
+&cci0 {
+	pinctrl-0 = <&cci0_default>;
+	pinctrl-1 = <&cci0_sleep>;
+	assigned-clocks = <&camcc CAM_CC_CCI_0_CLK_SRC>;
+	assigned-clock-rates = <37500000>;
+	status = "okay";
+};
+
+&cci0_i2c0 {
+	clock-frequency = <400000>;
+
+	camera_front: camera@10 {
+		compatible = "ovti,ov16a1q";
+		reg = <0x10>;
+
+		power-domains = <&camcc TITAN_TOP_GDSC>;
+
+		clocks = <&camcc CAM_CC_MCLK5_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK5_CLK>;
+		assigned-clock-rates = <19200000>;
+
+		reset-gpios = <&tlmm 127 GPIO_ACTIVE_LOW>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_mclk5_default &cam_front_reset_default>;
+
+		dovdd-supply = <&wl2866d_avdd1>;
+		dvdd-supply = <&wl2866d_dvdd1>;
+		avdd-supply = <&vreg_cam_front_avdd>;
+
+		orientation = <0>;
+		rotation = <0>;
+
+		port {
+			ov16a1q_ep: endpoint {
+				data-lanes = <1 2 3 4>;
+				link-frequencies = /bits/ 64 <488000000>;
+				remote-endpoint = <&csiphy4_ep>;
+			};
+		};
+	};
+};
+
+&camss {
+	status = "okay";
+
+	vdda-phy-supply = <&pm8350_l5>;
+	vdda-pll-supply = <&pm8350c_l10>;
+
+	ports {
+		port@4 {
+			reg = <4>;
+
+			csiphy4_ep: endpoint {
+				clock-lanes = <4>;
+				data-lanes = <0 1 2 3>;
+				remote-endpoint = <&ov16a1q_ep>;
+			};
+		};
+	};
+};
+
+&tlmm {
+	wl2866d_reset_default: wl2866d-reset-default-state {
+		pins = "gpio44";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_front_avdd_en_default: cam-front-avdd-en-default-state {
+		pins = "gpio64";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_mclk5_default: cam-mclk5-default-state {
+		pins = "gpio105";
+		function = "cam_mclk";
+		drive-strength = <6>;
+		bias-disable;
+	};
+
+	cam_front_reset_default: cam-front-reset-default-state {
+		pins = "gpio127";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+};

@@ -24,6 +24,7 @@
 #include "sm8475-xiaomi-mondrian-gpu.dtsi"
 #include "sm8475-xiaomi-mondrian-wifi.dtsi"
 #include "sm8475-xiaomi-mondrian-audio.dtsi"
+#include "sm8475-xiaomi-mondrian-camera.dtsi"
 #include "sm8475-xiaomi-mondrian-keys.dtsi"
 
 / {
