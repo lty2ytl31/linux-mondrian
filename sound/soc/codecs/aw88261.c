@@ -429,10 +429,7 @@ static int aw88261_dev_reg_update(struct aw88261 *aw88261,
 	if (ret)
 		return ret;
 
-	if (aw_dev->prof_cur != aw_dev->prof_index)
-		vol_desc->ctl_volume = 0;
-
-	/* keep min volume */
+	/* Preserve ALSA-configured volume across profile switches and keep muted during init. */
 	aw88261_dev_set_volume(aw_dev, vol_desc->mute_volume);
 
 	return ret;
@@ -880,10 +877,14 @@ static int aw88261_mute_stream(struct snd_soc_dai *dai, int mute, int stream)
 		return 0;
 
 	guard(mutex)(&aw88261->lock);
-	if (mute)
+	if (mute) {
+		aw88261->stream_active = false;
 		aw88261_dev_stop(aw88261->aw_pa);
-	else
-		aw88261_start(aw88261);
+	} else {
+		aw88261->stream_active = true;
+		if (aw88261->dapm_active)
+			aw88261_start(aw88261);
+	}
 
 	return 0;
 }
@@ -1065,9 +1066,13 @@ static int aw88261_playback_event(struct snd_soc_dapm_widget *w,
 	guard(mutex)(&aw88261->lock);
 	switch (event) {
 	case SND_SOC_DAPM_PRE_PMU:
-		/* The TDM clock starts in the CPU DAI trigger. */
+		aw88261->dapm_active = true;
+		/* The TDM clock starts in the CPU DAI trigger; start immediately if streaming. */
+		if (aw88261->stream_active)
+			aw88261_start(aw88261);
 		break;
 	case SND_SOC_DAPM_POST_PMD:
+		aw88261->dapm_active = false;
 		aw88261_dev_stop(aw88261->aw_pa);
 		break;
 	default:
