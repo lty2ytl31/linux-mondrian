@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/media/i2c/ovti,ov64b40.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: OmniVision OV64B40 Image Sensor
+
+maintainers:
+  - liu <liu@localhost>
+
+description:
+  The OV64B40 is a 64-megapixel sensor controlled over I2C. This
+  binding describes the Redmi K60 module using three C-PHY trios.
+
+allOf:
+  - $ref: /schemas/media/video-interface-devices.yaml#
+
+properties:
+  compatible:
+    const: ovti,ov64b40
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    description: 19.2 MHz module input clock
+    maxItems: 1
+
+  power-domains:
+    maxItems: 1
+
+  reset-gpios:
+    description: Active-low module reset
+    maxItems: 1
+
+  avdd-supply:
+    description: Primary analogue voltage supply, 2.8 V
+
+  avdd2-supply:
+    description: Secondary module analogue voltage supply, 2.8 V
+
+  dvdd-supply:
+    description: Digital core voltage supply, 1.1 V
+
+  dovdd-supply:
+    description: Digital I/O voltage supply, 1.8 V
+
+  port:
+    $ref: /schemas/graph.yaml#/$defs/port-base
+    additionalProperties: false
+
+    properties:
+      endpoint:
+        $ref: /schemas/media/video-interfaces.yaml#
+        unevaluatedProperties: false
+
+        properties:
+          bus-type:
+            const: 1
+          data-lanes:
+            minItems: 3
+            maxItems: 3
+          link-frequencies:
+            maxItems: 1
+
+        required:
+          - bus-type
+          - data-lanes
+          - link-frequencies
+
+    required:
+      - endpoint
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - reset-gpios
+  - avdd-supply
+  - avdd2-supply
+  - dvdd-supply
+  - dovdd-supply
+  - port
+
+unevaluatedProperties: false
+...
