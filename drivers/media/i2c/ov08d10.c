@@ -22,8 +22,9 @@
 #define OV08D10_REG_GLOBAL_EFFECTIVE		0x01
 #define OV08D10_REG_CHIP_ID_0		0x00
 #define OV08D10_REG_CHIP_ID_1		0x01
-#define OV08D10_ID_MASK			GENMASK(15, 0)
 #define OV08D10_CHIP_ID			0x5608
+/* Alternate chip ID specified by the Redmi K60 camera module data. */
+#define OV08D10_CHIP_ID_MONDRIAN		0x5647
 
 #define OV08D10_REG_MODE_SELECT		0xa0
 #define OV08D10_MODE_STANDBY		0x00
@@ -962,6 +963,7 @@ static const struct v4l2_ctrl_ops ov08d10_ctrl_ops = {
 static int ov08d10_init_controls(struct ov08d10 *ov08d10)
 {
 	struct v4l2_ctrl_handler *ctrl_hdlr;
+	struct v4l2_fwnode_device_properties props;
 	u8 link_freq_size;
 	s64 exposure_max;
 	s64 vblank_def;
@@ -1042,6 +1044,12 @@ static int ov08d10_init_controls(struct ov08d10 *ov08d10)
 					   V4L2_CID_VFLIP, 0, 1, 1, 0);
 	if (ov08d10->vflip)
 		ov08d10->vflip->flags |= V4L2_CTRL_FLAG_MODIFY_LAYOUT;
+
+	ret = v4l2_fwnode_device_parse(ov08d10->dev, &props);
+	if (ret)
+		return ret;
+
+	v4l2_ctrl_new_fwnode_properties(ctrl_hdlr, &ov08d10_ctrl_ops, &props);
 
 	if (ctrl_hdlr->error)
 		return ctrl_hdlr->error;
@@ -1391,11 +1399,13 @@ static int ov08d10_identify_module(struct ov08d10 *ov08d10)
 
 	chip_id = val | ret;
 
-	if ((chip_id & OV08D10_ID_MASK) != OV08D10_CHIP_ID) {
+	if (chip_id != OV08D10_CHIP_ID && chip_id != OV08D10_CHIP_ID_MONDRIAN) {
 		dev_err(ov08d10->dev, "unexpected sensor id(0x%04x)\n",
 			chip_id);
 		return -EINVAL;
 	}
+
+	dev_dbg(ov08d10->dev, "detected sensor id 0x%04x\n", chip_id);
 
 	return 0;
 }
@@ -1431,7 +1441,7 @@ static int ov08d10_get_hwcfg(struct ov08d10 *ov08d10)
 		goto check_hwcfg_error;
 	}
 
-	dev_dbg(dev, "Using %u data lanes\n", ov08d10->cur_mode->data_lanes);
+	dev_dbg(dev, "Using %u data lanes\n", bus_cfg.bus.mipi_csi2.num_data_lanes);
 
 	ov08d10->priv_lane = &lane_cfg_2;
 	ov08d10->modes_size = ov08d10_modes_num(ov08d10);
@@ -1581,7 +1591,7 @@ probe_error_media_entity_cleanup:
 	media_entity_cleanup(&ov08d10->sd.entity);
 
 probe_error_v4l2_ctrl_handler_free:
-	v4l2_ctrl_handler_free(ov08d10->sd.ctrl_handler);
+	v4l2_ctrl_handler_free(&ov08d10->ctrl_handler);
 	mutex_destroy(&ov08d10->mutex);
 
 probe_error_power_off:
