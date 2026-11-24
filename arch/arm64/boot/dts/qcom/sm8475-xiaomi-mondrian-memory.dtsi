@@ -42,6 +42,15 @@
 		no-map;
 	};
 
+	rmtfs_mem: memory@df000000 {
+		compatible = "qcom,rmtfs-mem";
+		reg = <0x0 0xdf000000 0x0 0x280000>;
+		no-map;
+
+		qcom,client-id = <1>;
+		qcom,vmid = <QCOM_SCM_VMID_MSS_MSA>;
+	};
+
 	ramoops: ramoops@a7000000 {
 		compatible = "ramoops";
 		reg = <0x0 0xa7000000 0x0 0x400000>;
