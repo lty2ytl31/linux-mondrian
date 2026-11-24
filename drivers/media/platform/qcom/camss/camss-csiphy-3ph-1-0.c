@@ -1040,6 +1040,122 @@ csiphy_lane_regs lane_regs_x1e80100[] = {
 	{0x0C64, 0x7F, 0x00, CSIPHY_SKEW_CAL},
 };
 
+/*
+ * Adapted from cam_csiphy_2_1_3_hwreg.h in the LineageOS
+ * android_kernel_xiaomi_sm8450-modules lineage-23.2 camera kernel.
+ * Copyright (c) 2020-2021, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2021-2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ *
+ * These offsets describe trio 0. The other trios use a 0x400-byte stride.
+ */
+static const struct csiphy_lane_regs lane_regs_cphy_v2_1_3[] = {
+	{0x0268, 0xf1, 100, CSIPHY_DEFAULT_PARAMS},
+	{0x0294, 0x09, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x02f4, 0x00, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x02f8, 0x00, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x02fc, 0x00, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x02f0, 0x00, 2, CSIPHY_DEFAULT_PARAMS},
+	{0x02f0, 0xef, 100, CSIPHY_DEFAULT_PARAMS},
+	{0x0204, 0x00, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x020c, 0x10, 0, CSIPHY_SETTLE_CNT_LOWER_BYTE},
+	{0x0208, 0x00, 0, CSIPHY_SETTLE_CNT_HIGHER_BYTE},
+	{0x0210, 0x00, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x02e4, 0x00, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x02e8, 0x7f, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x02ec, 0x7f, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x0218, 0x3e, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x021c, 0x41, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x0220, 0x41, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x0224, 0x7f, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x0228, 0x00, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x022c, 0x00, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x0264, 0x01, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x0284, 0x00, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x0244, 0xb2, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x0310, 0x35, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x02bc, 0xd0, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x0254, 0x00, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x0240, 0x00, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x0260, 0xa8, 0, CSIPHY_DEFAULT_PARAMS},
+};
+
+/* The m11a 3.876 Gbit/s threshold covers the 3.84 Gbit/s OV64B40 mode. */
+static const struct csiphy_lane_regs lane_regs_mondrian_cphy_delta[] = {
+	{0x0270, 0x03, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x0274, 0x03, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x0278, 0x2e, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x0288, 0x20, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x028c, 0xf8, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x026c, 0x07, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x0290, 0x02, 0, CSIPHY_DEFAULT_PARAMS},
+	{0x0214, 0x09, 0, CSIPHY_DEFAULT_PARAMS},
+};
+
+#define CSIPHY_CPHY_TRIO_STRIDE		0x400
+#define CSIPHY_MONDRIAN_CPHY_SETTLE	30
+#define CSIPHY_CPHY_IRQ_MASK_REGS	11
+
+static void csiphy_write_cphy_lane_regs(struct csiphy_device *csiphy, u8 lane,
+				       const struct csiphy_lane_regs *regs,
+				       unsigned int count)
+{
+	void __iomem *base = csiphy->base + lane * CSIPHY_CPHY_TRIO_STRIDE;
+	unsigned int i;
+
+	for (i = 0; i < count; i++) {
+		u32 value = regs[i].reg_data;
+
+		if (regs[i].csiphy_param_type == CSIPHY_SETTLE_CNT_LOWER_BYTE)
+			value = CSIPHY_MONDRIAN_CPHY_SETTLE & 0xff;
+		else if (regs[i].csiphy_param_type == CSIPHY_SETTLE_CNT_HIGHER_BYTE)
+			value = CSIPHY_MONDRIAN_CPHY_SETTLE >> 8;
+
+		writel(value, base + regs[i].reg_addr);
+		if (regs[i].delay_us)
+			usleep_range(regs[i].delay_us, regs[i].delay_us + 5);
+	}
+}
+
+static void csiphy_config_mondrian_cphy(struct csiphy_device *csiphy,
+				      const struct csiphy_lanes_cfg *lanes,
+				      u8 lane_mask)
+{
+	unsigned int i;
+
+	/* Hold C-PHY in reset while programming common, delta, and lane regs. */
+	writel(0, csiphy->base + 0x1014);
+	writel(1, csiphy->base + 0x1000);
+	usleep_range(1, 6);
+
+	/* CSIPHY v2.1.3 common settings for the C-PHY mission mode. */
+	writel(lane_mask, csiphy->base + 0x1014);
+	writel(0, csiphy->base + 0x1084);
+	writel(1, csiphy->base + 0x1018);
+	writel(0x7a, csiphy->base + 0x101c);
+
+	for (i = 0; i < lanes->num_data; i++)
+		csiphy_write_cphy_lane_regs(csiphy, lanes->data[i].pos,
+					    lane_regs_mondrian_cphy_delta,
+					    ARRAY_SIZE(lane_regs_mondrian_cphy_delta));
+	/* The final m11a delta write belongs to the common register bank. */
+	writel(0, csiphy->base + 0x108c);
+
+	for (i = 0; i < lanes->num_data; i++)
+		csiphy_write_cphy_lane_regs(csiphy, lanes->data[i].pos,
+					    lane_regs_cphy_v2_1_3,
+					    ARRAY_SIZE(lane_regs_cphy_v2_1_3));
+	usleep_range(100, 105);
+
+	/* Mask CSIPHY interrupts to match D-PHY behavior and avoid IRQ storms. */
+	for (i = 0; i < CSIPHY_CPHY_IRQ_MASK_REGS; i++)
+		writel(0, csiphy->base + 0x102c + 4 * i);
+	usleep_range(100, 105);
+
+	/* Release C-PHY from reset after all lane registers are configured. */
+	writel(0x0e, csiphy->base + 0x1000);
+	usleep_range(3048, 3053);
+}
+
 static void csiphy_hw_version_read(struct csiphy_device *csiphy,
 				   struct device *dev)
 {
@@ -1072,6 +1188,14 @@ static void csiphy_hw_version_read(struct csiphy_device *csiphy,
 static void csiphy_reset(struct csiphy_device *csiphy)
 {
 	struct csiphy_device_regs *regs = csiphy->regs;
+
+	if (csiphy->cfg.csi2 &&
+	    csiphy->cfg.csi2->lane_cfg.phy_cfg == V4L2_MBUS_CSI2_CPHY) {
+		writel(0, csiphy->base + 0x1014);
+		writel(1, csiphy->base + 0x1000);
+		usleep_range(1, 6);
+		return;
+	}
 
 	writel_relaxed(0x1, csiphy->base +
 		      CSIPHY_3PH_CMN_CSI_COMMON_CTRLn(regs->offset, 0));
@@ -1235,6 +1359,13 @@ static u8 csiphy_get_lane_mask(struct csiphy_lanes_cfg *lane_cfg)
 	u8 lane_mask;
 	int i;
 
+	if (lane_cfg->phy_cfg == V4L2_MBUS_CSI2_CPHY) {
+		lane_mask = 0;
+		for (i = 0; i < lane_cfg->num_data; i++)
+			lane_mask |= BIT(lane_cfg->data[i].pos * 2 + 1);
+		return lane_mask;
+	}
+
 	lane_mask = CSIPHY_3PH_CMN_CSI_COMMON_CTRL5_CLK_ENABLE;
 
 	for (i = 0; i < lane_cfg->num_data; i++)
@@ -1278,6 +1409,11 @@ static void csiphy_lanes_enable(struct csiphy_device *csiphy,
 	u8 val;
 	int i;
 
+	if (c->phy_cfg == V4L2_MBUS_CSI2_CPHY) {
+		csiphy_config_mondrian_cphy(csiphy, c, lane_mask);
+		return;
+	}
+
 	settle_cnt = csiphy_settle_cnt_calc(link_freq, csiphy->timer_clk_rate);
 
 	val = CSIPHY_3PH_CMN_CSI_COMMON_CTRL5_CLK_ENABLE;
@@ -1315,6 +1451,15 @@ static void csiphy_lanes_disable(struct csiphy_device *csiphy,
 				 struct csiphy_config *cfg)
 {
 	struct csiphy_device_regs *regs = csiphy->regs;
+	unsigned int i;
+
+	if (cfg->csi2 && cfg->csi2->lane_cfg.phy_cfg == V4L2_MBUS_CSI2_CPHY) {
+		for (i = 0; i < CSIPHY_CPHY_IRQ_MASK_REGS; i++)
+			writel(0, csiphy->base + 0x102c + 4 * i);
+		writel(0, csiphy->base + 0x1014);
+		writel(1, csiphy->base + 0x1000);
+		usleep_range(1, 6);
+	}
 
 	writel_relaxed(0, csiphy->base +
 			  CSIPHY_3PH_CMN_CSI_COMMON_CTRLn(regs->offset, 5));

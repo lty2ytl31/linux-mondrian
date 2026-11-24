@@ -6,6 +6,9 @@
  *
  * Copyright (c) 2015, The Linux Foundation. All rights reserved.
  * Copyright (C) 2015-2018 Linaro Ltd.
+ *
+ * C-PHY bus and clock handling based on David Heidelberg's CAMSS series:
+ * https://lore.kernel.org/linux-media/20260617-qcom-cphy-v9-0-83da8a8e4e44@ixit.cz/
  */
 #include <linux/clk.h>
 #include <linux/interconnect.h>
@@ -4929,17 +4932,22 @@ struct media_pad *camss_find_sensor_pad(struct media_entity *entity)
  * @entity: Media entity in the current pipeline
  * @bpp: Number of bits per pixel for the current format
  * @lanes: Number of lanes in the link to the sensor
+ * @cphy: Whether the link uses C-PHY
  *
  * Return link frequency on success or a negative error code otherwise
  */
 s64 camss_get_link_freq(struct media_entity *entity, unsigned int bpp,
-			unsigned int lanes)
+			unsigned int lanes, bool cphy)
 {
 	struct media_pad *sensor_pad;
 
 	sensor_pad = camss_find_sensor_pad(entity);
 	if (!sensor_pad)
 		return -ENODEV;
+
+	/* C-PHY carries 16 bits per seven symbols on each trio. */
+	if (cphy)
+		return v4l2_get_link_freq(sensor_pad, 16 * bpp, 14 * lanes);
 
 	return v4l2_get_link_freq(sensor_pad, bpp, 2 * lanes);
 }
@@ -5037,21 +5045,35 @@ static const struct parent_dev_ops vfe_parent_dev_ops = {
 	.get_base_address = vfe_parent_dev_ops_get_base_address
 };
 
+static bool camss_is_mondrian_cphy_endpoint(struct fwnode_handle *ep)
+{
+	struct fwnode_handle *sensor = fwnode_graph_get_remote_port_parent(ep);
+	bool matched;
+
+	/* The bootloader can replace the board's root compatible strings. */
+	matched = sensor &&
+		  fwnode_property_match_string(sensor, "compatible", "ovti,ov64b40") >= 0;
+	fwnode_handle_put(sensor);
+
+	return matched;
+}
+
 /*
  * camss_parse_endpoint_node - Parse port endpoint node
- * @dev: CAMSS device
+ * @camss: CAMSS controller
  * @ep: Device endpoint to be parsed
  * @csd: Parsed data from port endpoint node
  *
  * Return 0 on success or a negative error code on failure
  */
-static int camss_parse_endpoint_node(struct device *dev,
+static int camss_parse_endpoint_node(struct camss *camss,
 				     struct fwnode_handle *ep,
 				     struct camss_async_subdev *csd)
 {
 	struct csiphy_lanes_cfg *lncfg = &csd->interface.csi2.lane_cfg;
 	struct v4l2_mbus_config_mipi_csi2 *mipi_csi2;
 	struct v4l2_fwnode_endpoint vep = { { 0 } };
+	struct device *dev = camss->dev;
 	unsigned int i;
 	int ret;
 
@@ -5059,11 +5081,11 @@ static int camss_parse_endpoint_node(struct device *dev,
 	if (ret)
 		return ret;
 
-	/*
-	 * Most SoCs support both D-PHY and C-PHY standards, but currently only
-	 * D-PHY is supported in the driver.
-	 */
-	if (vep.bus_type != V4L2_MBUS_CSI2_DPHY) {
+	/* The C-PHY register profile is specific to the K60's main sensor. */
+	if (vep.bus_type != V4L2_MBUS_CSI2_DPHY &&
+	    (vep.bus_type != V4L2_MBUS_CSI2_CPHY ||
+	     camss->res->version != CAMSS_8450 || vep.base.port != 2 ||
+	     !camss_is_mondrian_cphy_endpoint(ep))) {
 		dev_err(dev, "Unsupported bus type %d\n", vep.bus_type);
 		return -EINVAL;
 	}
@@ -5071,9 +5093,19 @@ static int camss_parse_endpoint_node(struct device *dev,
 	csd->interface.csiphy_id = vep.base.port;
 
 	mipi_csi2 = &vep.bus.mipi_csi2;
-	lncfg->clk.pos = mipi_csi2->clock_lane;
-	lncfg->clk.pol = mipi_csi2->lane_polarities[0];
+	lncfg->phy_cfg = vep.bus_type;
 	lncfg->num_data = mipi_csi2->num_data_lanes;
+	if (lncfg->phy_cfg == V4L2_MBUS_CSI2_CPHY) {
+		if (lncfg->num_data != 3)
+			return -EINVAL;
+		for (i = 0; i < lncfg->num_data; i++)
+			if (mipi_csi2->data_lanes[i] != i ||
+			    mipi_csi2->line_orders[i] != V4L2_MBUS_CSI2_CPHY_LINE_ORDER_ABC)
+				return -EINVAL;
+	} else {
+		lncfg->clk.pos = mipi_csi2->clock_lane;
+		lncfg->clk.pol = mipi_csi2->lane_polarities[0];
+	}
 
 	lncfg->data = devm_kcalloc(dev,
 				   lncfg->num_data, sizeof(*lncfg->data),
@@ -5083,7 +5115,8 @@ static int camss_parse_endpoint_node(struct device *dev,
 
 	for (i = 0; i < lncfg->num_data; i++) {
 		lncfg->data[i].pos = mipi_csi2->data_lanes[i];
-		lncfg->data[i].pol = mipi_csi2->lane_polarities[i + 1];
+		if (lncfg->phy_cfg == V4L2_MBUS_CSI2_DPHY)
+			lncfg->data[i].pol = mipi_csi2->lane_polarities[i + 1];
 	}
 
 	return 0;
@@ -5111,7 +5144,7 @@ static int camss_parse_ports(struct camss *camss)
 			goto err_cleanup;
 		}
 
-		ret = camss_parse_endpoint_node(dev, ep, csd);
+		ret = camss_parse_endpoint_node(camss, ep, csd);
 		if (ret < 0)
 			goto err_cleanup;
 	}

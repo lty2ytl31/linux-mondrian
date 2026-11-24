@@ -22,6 +22,7 @@
 #define MSM_CSIPHY_PADS_NUM 2
 
 #define CSIPHY_GRP_ID 1
+#define CSIPHY_MONDRIAN_CPHY_LINK_FREQ	840000000
 
 struct csiphy_lane {
 	u8 pos;
@@ -30,11 +31,13 @@ struct csiphy_lane {
 
 /**
  * struct csiphy_lanes_cfg - CSIPHY lanes configuration
+ * @phy_cfg:  interface selection (C-PHY or D-PHY)
  * @num_data: number of data lanes
  * @data:     data lanes configuration
  * @clk:      clock lane configuration (only for D-PHY)
  */
 struct csiphy_lanes_cfg {
+	enum v4l2_mbus_type phy_cfg;
 	int num_data;
 	struct csiphy_lane *data;
 	struct csiphy_lane clk;
