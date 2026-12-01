@@ -6,7 +6,9 @@
 #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
 
 #include <linux/firmware/qcom/qcom_tzmem.h>
+#include <linux/gfp.h>
 #include <linux/mm.h>
+#include <linux/nodemask.h>
 
 #include "qcomtee.h"
 
@@ -114,14 +116,84 @@ static int qcomtee_shm_unregister(struct tee_context *ctx, struct tee_shm *shm)
 	return 0;
 }
 
+/*
+ * The standard TEE pool uses the buddy allocator, which cannot satisfy a
+ * request larger than MAX_ORDER_NR_PAGES.  Qualcomm's compatibility loader
+ * also uses physically contiguous memory objects for larger signed images.
+ * Keep the normal pool for smaller requests and allocate contiguous pages
+ * for larger ones, using the same secure-world bridge and mapping semantics.
+ */
 static int pool_op_alloc(struct tee_shm_pool *pool, struct tee_shm *shm,
 			 size_t size, size_t align)
 {
-	return tee_dyn_shm_alloc_helper(shm, size, align, qcomtee_shm_register);
+	size_t nr_pages = size / PAGE_SIZE + !!(size % PAGE_SIZE);
+#if IS_ENABLED(CONFIG_CONTIG_ALLOC)
+	struct page *first;
+	size_t i;
+	int ret;
+#endif
+
+	if (!nr_pages || nr_pages > SIZE_MAX / PAGE_SIZE)
+		return -EINVAL;
+
+	if (nr_pages <= MAX_ORDER_NR_PAGES)
+		return tee_dyn_shm_alloc_helper(shm, size, align,
+						qcomtee_shm_register);
+
+#if IS_ENABLED(CONFIG_CONTIG_ALLOC)
+	first = alloc_contig_pages(nr_pages, GFP_KERNEL, first_online_node, NULL);
+	if (!first)
+		return -ENOMEM;
+
+	shm->kaddr = page_address(first);
+	if (!shm->kaddr) {
+		ret = -ENOMEM;
+		goto err_free_pages;
+	}
+
+	shm->size = nr_pages * PAGE_SIZE;
+	shm->paddr = page_to_phys(first);
+	memset(shm->kaddr, 0, shm->size);
+	shm->pages = kcalloc(nr_pages, sizeof(*shm->pages), GFP_KERNEL);
+	if (!shm->pages) {
+		ret = -ENOMEM;
+		goto err_free_pages;
+	}
+
+	shm->num_pages = nr_pages;
+	for (i = 0; i < nr_pages; i++)
+		shm->pages[i] = pfn_to_page(page_to_pfn(first) + i);
+
+	ret = qcomtee_shm_register(shm->ctx, shm, shm->pages, nr_pages,
+				   (unsigned long)shm->kaddr);
+	if (ret)
+		goto err_free_array;
+	return 0;
+
+err_free_array:
+	kfree(shm->pages);
+	shm->pages = NULL;
+err_free_pages:
+	free_contig_range(page_to_pfn(first), nr_pages);
+	shm->kaddr = NULL;
+	return ret;
+#else
+	return -ENOMEM;
+#endif
 }
 
 static void pool_op_free(struct tee_shm_pool *pool, struct tee_shm *shm)
 {
+#if IS_ENABLED(CONFIG_CONTIG_ALLOC)
+	if (shm->num_pages > MAX_ORDER_NR_PAGES) {
+		qcomtee_shm_unregister(shm->ctx, shm);
+		free_contig_range(PHYS_PFN(shm->paddr), shm->num_pages);
+		shm->kaddr = NULL;
+		kfree(shm->pages);
+		shm->pages = NULL;
+		return;
+	}
+#endif
 	tee_dyn_shm_free_helper(shm, qcomtee_shm_unregister);
 }
 
