@@ -1,0 +1,14 @@
+What:		/sys/bus/mipi-dsi/devices/*/fingerprint_hbm
+Date:		November 2026
+Description:
+		Writing 1 enables the M11A panel's local high-brightness mode
+		for illuminating the under-display fingerprint sensor. The
+		write waits four frame periods at the current refresh rate.
+		Another write of 1 while a pulse is active or awaiting
+		shutdown returns -EBUSY. Writing 0 ends the pulse and
+		restores the effective backlight brightness. The driver
+		also ends the pulse when brightness reaches zero or the
+		panel blanks or powers down. A read returns 1 while the
+		pulse is active or still needs to be turned off, and 0
+		otherwise. The panel must be lit to start a pulse.
+		Only root can write to the attribute.

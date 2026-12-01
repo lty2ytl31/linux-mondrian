@@ -1410,6 +1410,7 @@ config DRM_PANEL_XIAOMI_M11A_42_02_0A
 	tristate "Xiaomi Redmi K60 M11A 42 02 0a panel"
 	depends on OF && DRM_MIPI_DSI
 	depends on BACKLIGHT_CLASS_DEVICE
+	depends on QCOM_SMEM || QCOM_SMEM=n
 	select DRM_DISPLAY_DSC_HELPER
 	help
 	  Say Y here to enable the 1440x3200 command-mode DSC panel used
