@@ -117,3 +117,12 @@
 		flash-max-timeout-us = <1280000>;
 	};
 };
+
+&pm8350b {
+	pm8350b_haptics: haptics@f000 {
+		compatible = "qcom,pm8350b-hv-haptics";
+		reg = <0xf000>;
+		qcom,vmax-microvolt = <1250000>;
+		qcom,lra-period-us = <5882>;
+	};
+};

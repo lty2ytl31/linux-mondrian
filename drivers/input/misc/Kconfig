@@ -225,6 +225,14 @@ config INPUT_PM8XXX_VIBRATOR
 	  To compile this driver as module, choose M here: the
 	  module will be called pm8xxx-vibrator.
 
+config INPUT_MONDRIAN_PM8350B_HAPTICS
+	tristate "Qualcomm PM8350B HAP520 HV-Haptics support (Redmi K60)"
+	depends on MFD_SPMI_PMIC && OF
+	select INPUT_FF_MEMLESS
+	help
+	  Say Y here to enable Qualcomm PM8350B HAP520 high-voltage LRA haptics
+	  support via Linux Force-Feedback (ff-memless) and timed sysfs trigger.
+
 config INPUT_PMIC8XXX_PWRKEY
 	tristate "PMIC8XXX power key support"
 	depends on MFD_PM8XXX
