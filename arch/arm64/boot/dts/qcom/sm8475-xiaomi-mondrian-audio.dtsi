@@ -17,6 +17,27 @@
 		pinctrl-0 = <&mondrian_spk_switch>;
 		sound-name-prefix = "Top Route";
 	};
+
+	wcd938x: audio-codec {
+		compatible = "qcom,wcd9385-codec";
+		pinctrl-names = "default";
+		pinctrl-0 = <&wcd_default>;
+		qcom,micbias1-microvolt = <2750000>;
+		qcom,micbias2-microvolt = <2750000>;
+		qcom,micbias3-microvolt = <2750000>;
+		qcom,micbias4-microvolt = <2750000>;
+		qcom,mbhc-buttons-vthreshold-microvolt = <75000 150000 237000 500000 500000 500000 500000 500000>;
+		qcom,mbhc-headset-vthreshold-microvolt = <1700000>;
+		qcom,mbhc-headphone-vthreshold-microvolt = <50000>;
+		qcom,rx-device = <&wcd_rx>;
+		qcom,tx-device = <&wcd_tx>;
+		reset-gpios = <&tlmm 43 GPIO_ACTIVE_LOW>;
+		vdd-buck-supply = <&pm8350_s10>;
+		vdd-rxtx-supply = <&pm8350_s10>;
+		vdd-io-supply = <&pm8350_s10>;
+		vdd-mic-bias-supply = <&vreg_bob>;
+		#sound-dai-cells = <1>;
+	};
 };
 
 &remoteproc_adsp {
@@ -79,7 +100,14 @@
 		"Top Route IN1", "Top DAC Output",
 		"Top Route IN2", "Top DAC Output",
 		"Speaker Top", "Top Route OUT",
-		"Speaker Bottom", "Bottom DAC Output";
+		"Speaker Bottom", "Bottom DAC Output",
+		"AMIC1", "MIC BIAS1",
+		"AMIC2", "MIC BIAS2",
+		"AMIC5", "MIC BIAS4",
+		"TX SWR_INPUT0", "ADC1_OUTPUT",
+		"TX SWR_INPUT1", "ADC2_OUTPUT",
+		"TX SWR_INPUT0", "ADC3_OUTPUT",
+		"TX SWR_INPUT1", "ADC4_OUTPUT";
 
 	speaker-playback-dai-link {
 		link-name = "Speaker Playback";
@@ -96,6 +124,51 @@
 			dai-tdm-slot-rx-mask = <0 0 0 0>;
 		};
 		platform { sound-dai = <&q6apm>; };
+	};
+
+	wcd-capture-dai-link {
+		link-name = "WCD Capture";
+		cpu {
+			sound-dai = <&q6apmbedai TX_CODEC_DMA_TX_3>;
+		};
+		codec {
+			sound-dai = <&wcd938x 1>, <&swr2 0>, <&txmacro 0>;
+		};
+		platform { sound-dai = <&q6apm>; };
+	};
+};
+
+&vamacro {
+	vdd-micb-supply = <&pm8350_s10>;
+	status = "okay";
+};
+
+&swr1 {
+	status = "okay";
+
+	wcd_rx: codec@0,4 {
+		compatible = "sdw20217010d00";
+		reg = <0 4>;
+		qcom,rx-port-mapping = <1 2 3 4 5>;
+	};
+};
+
+&swr2 {
+	status = "okay";
+
+	wcd_tx: codec@0,3 {
+		compatible = "sdw20217010d00";
+		reg = <0 3>;
+		qcom,tx-port-mapping = <1 1 2 3>;
+	};
+};
+
+&tx_swr_active {
+	clk-pins {
+		drive-strength = <4>;
+	};
+	data-pins {
+		drive-strength = <4>;
 	};
 };
 
@@ -125,5 +198,12 @@
 		function = "gpio";
 		drive-strength = <2>;
 		bias-disable;
+	};
+	wcd_default: wcd-reset-n-active-state {
+		pins = "gpio43";
+		function = "gpio";
+		drive-strength = <16>;
+		bias-disable;
+		output-low;
 	};
 };
