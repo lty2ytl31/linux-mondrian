@@ -36,6 +36,10 @@
 	qcom,board-id = <0x10008 0>;
 	chassis-type = "handset";
 
+	slpi-iio-bridge {
+		compatible = "xiaomi,mondrian-slpi-iio";
+	};
+
 	pmic-glink {
 		compatible = "qcom,sm8450-pmic-glink", "qcom,pmic-glink";
 		#address-cells = <1>;
