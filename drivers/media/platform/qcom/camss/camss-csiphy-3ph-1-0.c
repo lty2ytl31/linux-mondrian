@@ -1202,12 +1202,18 @@ static void csiphy_reset(struct csiphy_device *csiphy)
 	usleep_range(5000, 8000);
 	writel_relaxed(0x0, csiphy->base +
 		       CSIPHY_3PH_CMN_CSI_COMMON_CTRLn(regs->offset, 0));
+
+	/* Ensure all CSIPHY interrupts remain masked immediately after reset */
+	for (int i = 11; i < 22; i++)
+		writel_relaxed(0, csiphy->base +
+			       CSIPHY_3PH_CMN_CSI_COMMON_CTRLn(regs->offset, i));
 }
 
 static irqreturn_t csiphy_isr(int irq, void *dev)
 {
 	struct csiphy_device *csiphy = dev;
 	struct csiphy_device_regs *regs = csiphy->regs;
+	static DEFINE_RATELIMIT_STATE(rs, HZ, 5);
 	int i;
 
 	for (i = 0; i < 11; i++) {
@@ -1216,9 +1222,19 @@ static irqreturn_t csiphy_isr(int irq, void *dev)
 			CSIPHY_3PH_CMN_CSI_COMMON_STATUSn(regs->offset,
 							  regs->common_status_offset, i));
 
+		if (val && __ratelimit(&rs))
+			dev_warn(csiphy->camss->dev,
+				 "csiphy%u unexpected irq status[%d]=0x%02x\n",
+				 csiphy->id, i, val);
+
 		writel_relaxed(val, csiphy->base +
 			       CSIPHY_3PH_CMN_CSI_COMMON_CTRLn(regs->offset, c));
 	}
+
+	/* Force-mask all CSIPHY interrupts to prevent any IRQ storm */
+	for (i = 11; i < 22; i++)
+		writel_relaxed(0, csiphy->base +
+			       CSIPHY_3PH_CMN_CSI_COMMON_CTRLn(regs->offset, i));
 
 	writel_relaxed(0x1, csiphy->base +
 		       CSIPHY_3PH_CMN_CSI_COMMON_CTRLn(regs->offset, 10));
@@ -1415,6 +1431,12 @@ static void csiphy_lanes_enable(struct csiphy_device *csiphy,
 	}
 
 	settle_cnt = csiphy_settle_cnt_calc(link_freq, csiphy->timer_clk_rate);
+
+	/* Mask all interrupts before enabling lanes */
+	for (i = 11; i < 22; i++) {
+		writel_relaxed(0, csiphy->base +
+			       CSIPHY_3PH_CMN_CSI_COMMON_CTRLn(regs->offset, i));
+	}
 
 	val = CSIPHY_3PH_CMN_CSI_COMMON_CTRL5_CLK_ENABLE;
 	for (i = 0; i < c->num_data; i++)
