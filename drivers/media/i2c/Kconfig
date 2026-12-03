@@ -425,6 +425,15 @@ config VIDEO_OV02A10
 	  To compile this driver as a module, choose M here: the
 	  module will be called ov02a10.
 
+config VIDEO_OV02B10
+	tristate "OmniVision OV02B10 sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 driver for the OmniVision OV02B10 macro
+	  camera on the Redmi K60. The module transmits RAW10 over one
+	  CSI-2 lane and uses a local firmware file for initialization.
+	  To build this driver as a module, choose M for ov02b10.
+
 config VIDEO_OV02E10
 	tristate "OmniVision OV02E10 sensor support"
 	select V4L2_CCI_I2C
