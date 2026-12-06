@@ -150,7 +150,7 @@
 		avdd-supply = <&vreg_cam_front_avdd>;
 
 		orientation = <0>;
-		rotation = <0>;
+		rotation = <90>;
 
 		port {
 			ov16a1q_ep: endpoint {
@@ -180,7 +180,7 @@
 		avdd-supply = <&vreg_cam_ultra_avdd>;
 
 		orientation = <1>;
-		rotation = <0>;
+		rotation = <270>;
 
 		port {
 			ov08d10_ep: endpoint {
@@ -215,7 +215,7 @@
 		avdd-supply = <&vreg_cam_main_avdd>;
 
 		orientation = <1>;
-		rotation = <0>;
+		rotation = <270>;
 
 		port {
 			ov64b40_ep: endpoint {
@@ -264,7 +264,7 @@
 		avdd-supply = <&vreg_cam_macro_avdd>;
 
 		orientation = <1>;
-		rotation = <0>;
+		rotation = <270>;
 
 		port {
 			ov02b10_ep: endpoint {
